@@ -1,0 +1,28 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*~
+
+# Local test photos and renders — never commit personal photos
+*.CR2
+*.CR3
+*.NEF
+*.ARW
+*.DNG
+*.RAF
+*.ORF
+*.RW2
+renders/
+exports/
+*.zip
+
+# Local-only personal assets (sample/watermark overrides)
+assets/local-*
+local/
+
+# Logs / temp
+*.log
+tmp/
