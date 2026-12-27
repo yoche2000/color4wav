@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest an improvement for Colorful for WAV
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe your fansite/photo workflow and where it hurts today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What should the app do? Mockups or examples from other editors help.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Workarounds you use today, if any.
