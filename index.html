@@ -703,7 +703,7 @@
   .wm-outline .wm-tag{
     position:absolute;left:50%;top:-22px;transform:translateX(-50%);white-space:nowrap;
     background:rgba(10,14,20,.8);color:#fff;font-size:10.5px;font-weight:700;
-    padding:2px 8px;border-radius:999px;pointer-events:none;
+    padding:2px 8px;border-radius:999px;cursor:grab;
   }
   .num-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-top:6px}
   .num-field{display:flex;align-items:center;gap:8px;font-size:13px}
@@ -10343,7 +10343,13 @@ function initStageInteractions() {
     if (!state.zoom100 && !state.comparing) {
       var wm = effectiveWatermark(item);
       var canvasEl = $('preview');
-      if (wm.enabled && canvasEl.width) {
+      /* A visible watermark is draggable — including the sample's
+         example mark, which is preview-only (enabled=false) but
+         drawn with the same outline. Gating on enabled alone let
+         presses on it fall through to hold-to-compare, which hid
+         the watermark mid-drag. */
+      if ((wm.enabled || isSampleExampleWatermark(item)) &&
+          state.watermarkPreview && canvasEl.width) {
         var box = watermarkBox(wm, canvasEl.width, canvasEl.height);
         var sx = cr.width / canvasEl.width, sy = cr.height / canvasEl.height;
         var bw = box.w * sx, bh = box.h * sy;
@@ -10401,7 +10407,13 @@ function initStageInteractions() {
           var lx = dxp * Math.cos(rad) + dyp * Math.sin(rad);
           var ly = -dxp * Math.sin(rad) + dyp * Math.cos(rad);
           var pad = 14;
-          if (Math.abs(lx) <= bw / 2 + pad && Math.abs(ly) <= bh / 2 + pad) {
+          /* Pressing the outline itself (box, tag, handles' edges)
+             always grabs the watermark, even where the geometric
+             hit-test would miss — never hold-to-compare. */
+          var onOutline = !!(e.target && e.target.closest &&
+            e.target.closest('#wmOutline'));
+          if (onOutline ||
+              (Math.abs(lx) <= bw / 2 + pad && Math.abs(ly) <= bh / 2 + pad)) {
             var normH = 1000 * cr.height / Math.max(1, cr.width);
             var nbox = watermarkBox(wm, 1000, normH);
             drag = Object.assign(base, {
@@ -10413,6 +10425,9 @@ function initStageInteractions() {
           }
         }
         if (drag) {
+          /* A watermark grab wins over compare, unconditionally. */
+          if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+          if (state.comparing) state.comparing = false;
           wmGuideState.active = true;
           wmGuideState.snapX = null;
           wmGuideState.snapY = null;
@@ -10446,8 +10461,9 @@ function initStageInteractions() {
       e.preventDefault();
       return;
     }
-    /* hold to compare */
+    /* hold to compare (never while a watermark drag is active) */
     holdTimer = setTimeout(function () {
+      if (drag && drag.mode.indexOf('watermark') === 0) return;
       state.comparing = true;
       schedulePreview();
     }, 160);
@@ -10463,7 +10479,8 @@ function initStageInteractions() {
         var hit = false;
         if (itemH && !itemH.error && canvasH.width) {
           var wmH = effectiveWatermark(itemH);
-          if (wmH.enabled) {
+          if ((wmH.enabled || isSampleExampleWatermark(itemH)) &&
+              state.watermarkPreview) {
             var crH = canvasH.getBoundingClientRect();
             var boxH = watermarkBox(wmH, canvasH.width, canvasH.height);
             var sxH = crH.width / canvasH.width, syH = crH.height / canvasH.height;
@@ -10676,7 +10693,7 @@ function initStageInteractions() {
     var item = cur();
     if (!item || item.error || state.cropMode || state.zoom100) return;
     var wm = effectiveWatermark(item);
-    if (!wm.enabled) return;
+    if (!wm.enabled && !isSampleExampleWatermark(item)) return;
     var step = e.shiftKey ? 0.001 : 0.01;
     var center = watermarkCenterFractions(wm, item);
     var handled = true;

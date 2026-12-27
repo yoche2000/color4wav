@@ -132,3 +132,6 @@ This skill grows with the app. Every new/changed functionality, arrangement chan
 ## Report template
 Build/time, environment, test batches used, checklist results by section, failures with repro steps, export evidence (counts/sizes/dimensions), not tested, verdict: ship / ship with known issues / do not ship.
 - [ ] Browser interoperability matrix per release: Chromium 3× stability runs (same checklist, record timing variance/flake), Firefox smoke (load/import JPG+CR3/crop/Review/ZIP download; note showSaveFilePicker/share usually undefined → Download path), WebKit smoke if engine launches (record not-available + missing deps honestly, never claim Safari from headless WebKit, never claim real Chrome from headless Chromium). Real Safari/Mac WKWebView + real Chrome/phone remain post-Sync checks.
+
+## Regression: watermark drag vs Hold to compare (2026-12-27)
+- Dragging/resizing/rotating watermark must NOT trigger Hold to compare; watermark stays visible throughout drag. Hold to compare only on preview area outside watermark handles / its button. Test every release.
