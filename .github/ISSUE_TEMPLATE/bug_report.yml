@@ -1,0 +1,32 @@
+name: Bug report
+description: Something is broken in Colorful for WAV
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      placeholder: e.g. Safari 18 on macOS, Chrome on Android
+    validations:
+      required: true
+  - type: input
+    id: file-type
+    attributes:
+      label: Photo type (if relevant)
+      description: Camera model and extension, e.g. Canon EOS R6 Mark II .CR3. Please do not attach private photos.
+      placeholder: e.g. Sony .ARW, iPhone .JPG
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Import …
+        2. Tap …
+        3. See …
