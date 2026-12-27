@@ -20,9 +20,11 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    env:
+      GIT_DEFAULT_HASH: sha256
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7  # >=v6.0.3 required: SHA-256 repo, v4 checkout fails 'couldnt find remote ref'
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
