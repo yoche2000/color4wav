@@ -1,0 +1,5 @@
+name: colorful4wav_functional_testing
+title: Colorful4WAV Functional Testing
+description: Pre-release functional qualification for Colorful for WAV before sending/syncing each version.
+category: Media
+include_in_prompt: false
