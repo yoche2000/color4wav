@@ -23,7 +23,7 @@ No build step, no package install. Please keep it that way unless there is a str
 
 1. Fork the repo and create a branch from `main`.
 2. Keep changes focused. The app logic lives in `index.html`; match the existing style (plain JS, no framework).
-3. Do not commit personal photos, personal watermarks, or sample images you do not have rights to redistribute. The bundled sample and watermark are neutral placeholders on purpose.
+3. Do not commit personal photos, personal watermarks, or sample images you do not have rights to redistribute. The bundled example photo/watermark are the author's own, included by the author.
 4. If you touch `assets/libraw-worker.js` or `assets/libraw.wasm`, document why in the PR and update `THIRD_PARTY_NOTICES.md`. The worker carries local patches (CSP-safe dynamic execution removal, 80 MB initial heap, structured errors); do not overwrite it with an unpatched upstream build without re-applying and testing those patches.
 5. Test before opening a PR (see below).
 

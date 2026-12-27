@@ -37,10 +37,10 @@ separate files in `assets/` for that reason.
 - Project: https://emscripten.org/
 - License: MIT / University of Illinois Open Source License (as applicable to the generated runtime).
 
-## Placeholder assets authored for this repository
+## Example assets authored for this repository
 
-- `assets/sample-stage-light.jpg` — synthetic gradient/beam placeholder generated for this repo; no photograph, no people.
-- `assets/watermark-placeholder.png` — neutral palette watermark placeholder generated for this repo.
+- `assets/sample-5Y1A0376.jpg` — example concert photograph by the author (SooMin), included by the author.
+- `assets/watermark-squirrel.png` — author's squirrel + 요치♡ example watermark.
 - `assets/icon.png` — palette app icon.
 
 These replace a personal sample photo and personal watermark that are not

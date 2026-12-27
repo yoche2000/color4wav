@@ -39,13 +39,13 @@ index.html                        App UI, styles, and logic (single file)
 assets/icon.png                   Palette app icon / favicon
 assets/libraw-worker.js           Patched libraw-wasm worker (see THIRD_PARTY_NOTICES.md)
 assets/libraw.wasm                LibRaw WASM binary (memory-minimum patched, see notices)
-assets/sample-stage-light.jpg     Synthetic placeholder sample (no real photo)
-assets/watermark-placeholder.png  Neutral default watermark placeholder
+assets/sample-5Y1A0376.jpg        Example concert photo (SooMin, by the author)
+assets/watermark-squirrel.png     Example squirrel + 요치♡ watermark (author)
 ```
 
 ## Public-release asset choices
 
-This repository intentionally does **not** include the original tripleS sample photo or the author's personal squirrel watermark. They are replaced with a synthetic stage-light sample and a neutral palette watermark placeholder so the project can be shared publicly. Users can upload their own logo watermark in the app, or replace `assets/watermark-placeholder.png` in a fork.
+The bundled example is the author's own SooMin concert photo (`assets/sample-5Y1A0376.jpg`) with the author's squirrel + 요치♡ example watermark (`assets/watermark-squirrel.png`), so filters/presets read on a real stage photo. Imported photos start with no watermark; users import their own logo watermark in the app, or replace the example assets in a fork.
 
 ## Qualification / export guard
 

@@ -135,3 +135,6 @@ Build/time, environment, test batches used, checklist results by section, failur
 
 ## Regression: watermark drag vs Hold to compare (2026-12-27)
 - Dragging/resizing/rotating watermark must NOT trigger Hold to compare; watermark stays visible throughout drag. Hold to compare only on preview area outside watermark handles / its button. Test every release.
+
+## Regression: example assets (2026-12-27)
+- Example sample is SooMin `sample-5Y1A0376.jpg` (2400×1600) + squirrel 요치♡ example watermark visible/draggable on sample; imported photos still start with no watermark.
