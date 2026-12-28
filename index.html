@@ -158,6 +158,22 @@
     position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;
     background:#fff;border:2px solid var(--blue);cursor:nwse-resize;touch-action:none;
   }
+  /* Freeform edge handles: drag one side at a time, no ratio lock. */
+  .crop-frame .edge{
+    position:absolute;width:32px;height:15px;margin:-7.5px -16px;border-radius:999px;
+    background:#fff;border:2px solid var(--blue);cursor:ns-resize;touch-action:none;
+    display:none;
+  }
+  .crop-frame.free .edge{display:block}
+  .crop-frame .edge[data-edge="e"],.crop-frame .edge[data-edge="w"]{
+    width:15px;height:32px;margin:-16px -7.5px;cursor:ew-resize;
+  }
+  .crop-frame .crop-dims{
+    position:absolute;top:8px;left:8px;max-width:calc(100% - 16px);
+    background:rgba(10,14,20,.72);color:#fff;font-size:12px;font-weight:600;
+    padding:3px 9px;border-radius:999px;pointer-events:none;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;
+  }
   .drop-veil{
     position:absolute;inset:0;display:none;align-items:center;justify-content:center;
     background:rgba(94,169,216,.25);border:2px dashed var(--blue2);color:#fff;
@@ -2004,6 +2020,11 @@
             <div class="handle" data-corner="ne" style="left:100%;top:0;cursor:nesw-resize"></div>
             <div class="handle" data-corner="sw" style="left:0;top:100%;cursor:nesw-resize"></div>
             <div class="handle" data-corner="se" style="left:100%;top:100%"></div>
+            <div class="edge" data-edge="n" style="left:50%;top:0"></div>
+            <div class="edge" data-edge="s" style="left:50%;top:100%"></div>
+            <div class="edge" data-edge="w" style="left:0;top:50%"></div>
+            <div class="edge" data-edge="e" style="left:100%;top:50%"></div>
+            <span class="crop-dims" id="cropDimsTag"></span>
           </div>
           <div class="drop-veil">Drop photos to add them</div>
         </div>
@@ -2541,7 +2562,7 @@
           </ol></figcaption>
         </figure>
         <ul class="intro-steps">
-          <li>Orientation auto-detects: portrait photos start Vertical, landscape start Horizontal. Drag the frame or a corner, then tap Apply crop — or use Crop all to work through every uncropped photo.</li>
+          <li>Orientation auto-detects: portrait photos start Vertical, landscape start Horizontal. Drag the frame or a corner, then tap Apply crop — or pick Freeform and drag on the photo to draw any frame, edges and corners included. Crop all works through every uncropped photo.</li>
           <li>Tap the One-tap presets that match the stage-light color — they stack, each with its own strength. Filters stack the same way.</li>
           <li>Start with stackable filters, then fine-tune brightness, contrast, exposure, white balance and HSL. The camera profile auto-detects your model — pick another profile any time to override it.</li>
         </ul>
@@ -9552,7 +9573,9 @@ function refreshAll() {
      reopens the full frame; "Reset crop" clears draft + applied.
    Ratios are exact and orientation-explicit, presented as ONE
    ratio-family set: Vertical = 2:3 / 3:4 / 4:5, Horizontal =
-   3:2 / 4:3 / 5:4, plus Original, 1:1 and Custom. */
+   3:2 / 4:3 / 5:4, plus Original, 1:1, Freeform (no ratio lock:
+   drag corners/edges, or drag on the photo to draw a new frame)
+   and Custom. */
 var CROP_FAMILIES = [
   { id: 'original' },
   { id: '3:2', vertical: '2:3', horizontal: '3:2' },
@@ -9561,6 +9584,7 @@ var CROP_FAMILIES = [
   { id: '16:9', vertical: '9:16', horizontal: '16:9' },
   { id: '16:10', vertical: '10:16', horizontal: '16:10' },
   { id: '1:1' },
+  { id: 'free' },
   { id: 'custom' }
 ];
 function effectiveFamilyAspect(fam) {
@@ -9568,7 +9592,7 @@ function effectiveFamilyAspect(fam) {
   return state.cropOrientation === 'vertical' ? fam.vertical : fam.horizontal;
 }
 function cropAspectRatio(crop) {
-  if (!crop || crop.aspect === 'original') return null;
+  if (!crop || crop.aspect === 'original' || crop.aspect === 'free') return null;
   if (crop.aspect === 'custom') {
     var cw = parseFloat(crop.customW), ch = parseFloat(crop.customH);
     return (cw > 0 && ch > 0) ? cw / ch : null;
@@ -9584,6 +9608,7 @@ function cropOrientation(crop) {
 }
 function cropAspectLabel(crop) {
   if (!crop || crop.aspect === 'original') return 'Original';
+  if (crop.aspect === 'free') return 'Freeform';
   var o = cropOrientation(crop);
   if (crop.aspect === 'custom') {
     return trimRatioNum(crop.customW) + ':' + trimRatioNum(crop.customH) +
@@ -9619,7 +9644,10 @@ function draftCropOf(item) {
   return item.settings.crop || originalCrop();
 }
 function cropIsOriginal(crop) {
-  if (!crop || crop.aspect === 'original') return true;
+  if (!crop) return true;
+  /* Geometry decides: a full frame is uncropped whatever its label
+     (Original, Freeform or an exact-ratio frame), and a shrunk
+     Original/Freeform frame is a real crop. */
   return crop.w > 0.9995 && crop.h > 0.9995 && crop.x < 0.0005 && crop.y < 0.0005;
 }
 function cropsEqual(a, b) {
@@ -9699,6 +9727,21 @@ function fitCrop(item, aspect, customW, customH, prevCrop, prevItem) {
     customW: customW != null ? customW : (prevCrop ? prevCrop.customW : 4),
     customH: customH != null ? customH : (prevCrop ? prevCrop.customH : 3)
   };
+  if (aspect === 'free') {
+    /* Freeform unlocks the current frame instead of reframing it:
+       keep the previous geometry (full frame when there is none),
+       so switching from a ratio keeps your composition and the
+       corners/edges just stop holding the ratio. Refitting a
+       freeform frame to another photo keeps the same relative
+       region of that photo. */
+    if (prevCrop) {
+      crop.w = clamp(prevCrop.w, 0.02, 1);
+      crop.h = clamp(prevCrop.h, 0.02, 1);
+      crop.x = clamp(prevCrop.x, 0, 1 - crop.w);
+      crop.y = clamp(prevCrop.y, 0, 1 - crop.h);
+    }
+    return crop;
+  }
   var ratio = cropAspectRatio(crop);
   if (!ratio) return crop;
   var max = maxCropFrame(item, ratio);
@@ -9856,6 +9899,11 @@ function setCropOrientation(dir) {
      on import/switch/duplicate never overrides it. */
   item.cropOrientationOverride = dir;
   var crop = item.settings.crop;
+  if (crop.aspect === 'free') {
+    /* Freeform has no orientation to flip: the toggle only relabels
+       the ratio families for the next ratio pick. */
+    refreshChips(); refreshCropUI(); return;
+  }
   if (cropOrientation(crop) === dir) { refreshChips(); refreshCropUI(); return; }
   if (crop.aspect === 'original' || crop.aspect === '1:1') {
     /* No frame to flip yet: flip the ratio-family labels, align the
@@ -10131,7 +10179,7 @@ function cropStatusInfo(item) {
   return {
     kind: 'none', short: 'no crop',
     bar: 'No crop applied — start with Crop & rotate',
-    banner: 'No crop applied. Pick an orientation and ratio, drag the frame, then tap Apply crop — or open any section below to edit the full frame.'
+    banner: 'No crop applied. Pick an orientation and ratio — or Freeform to drag any frame on the photo — then tap Apply crop, or open any section below to edit the full frame.'
   };
 }
 function refreshStepSummaries() {
@@ -10240,6 +10288,7 @@ function refreshCropUI() {
       CROP_FAMILIES.forEach(function (f) { if (f.id === opt.value) fam = f; });
       if (!fam) return;
       opt.textContent = fam.id === 'original' ? 'Original'
+        : fam.id === 'free' ? 'Freeform'
         : fam.id === 'custom' ? 'Custom ratio' : effectiveFamilyAspect(fam);
     });
     var selFam = 'original';
@@ -10274,7 +10323,11 @@ function refreshCropUI() {
         ? ' · applied: ' + (cropIsOriginal(applied) ? 'full frame'
             : cropAspectLabel(applied) + ' ' + appliedDims.w + '×' + appliedDims.h + ' px')
         : '') +
-      ' · drag the frame to reframe, drag a corner to resize.'));
+      (draft.aspect === 'free'
+        ? ' · drag inside to move, drag a corner or edge to resize freely, or drag outside the frame to draw a new one.'
+        : draft.aspect === 'original'
+          ? ' · drag on the photo to draw a freeform frame, or pick a ratio above.'
+          : ' · drag the frame to reframe, drag a corner to resize.')));
   } else if (info.kind === 'applied') {
     strong.textContent = 'Applied frame: ' + cropAspectLabel(applied);
     readout.appendChild(strong);
@@ -10308,6 +10361,13 @@ function positionCropFrame() {
   frame.style.top = (cr.top - sr.top + c.y * cr.height) + 'px';
   frame.style.width = (c.w * cr.width) + 'px';
   frame.style.height = (c.h * cr.height) + 'px';
+  frame.classList.toggle('free', c.aspect === 'free');
+  var tag = $('cropDimsTag');
+  if (tag) {
+    var dims = cropOutputDims(item, c);
+    var label = cropAspectLabel(c) + ' · ' + dims.w + '×' + dims.h + ' px';
+    if (tag.textContent !== label) tag.textContent = label;
+  }
   frame.classList.add('on');
 }
 
@@ -10323,13 +10383,32 @@ function initStageInteractions() {
     var canvas = $('preview');
     var cr = canvas.getBoundingClientRect();
     if (state.cropMode) {
-      var corner = e.target && e.target.dataset ? e.target.dataset.corner : null;
+      var dsCrop = e.target && e.target.dataset ? e.target.dataset : {};
+      var handle = dsCrop.corner || dsCrop.edge || null;
+      var c0 = item.settings.crop;
+      var px = cr.width ? (e.clientX - cr.left) / cr.width : 0;
+      var py = cr.height ? (e.clientY - cr.top) / cr.height : 0;
+      var insidePhoto = px >= 0 && px <= 1 && py >= 0 && py <= 1;
+      var insideFrame = px >= c0.x && px <= c0.x + c0.w &&
+                        py >= c0.y && py <= c0.y + c0.h;
+      /* Freeform (and Original, which becomes Freeform the moment
+         you drag): press outside the frame — or anywhere on a
+         full frame — and drag to draw a brand-new frame; press
+         inside a smaller frame to move it; corners/edges resize.
+         Ratio frames keep the old behavior: any press moves. */
+      var freeish = c0.aspect === 'free' || c0.aspect === 'original';
+      var mode = handle ? 'resize'
+        : (freeish && insidePhoto && (!insideFrame || cropIsOriginal(c0)))
+          ? 'draw' : 'move';
       drag = {
-        mode: corner ? 'resize' : 'move',
-        corner: corner,
+        mode: mode,
+        corner: handle,
         startX: e.clientX, startY: e.clientY,
-        crop: deepCopy(item.settings.crop),
+        anchorX: clamp(px, 0, 1), anchorY: clamp(py, 0, 1),
+        crop: deepCopy(c0),
         rectW: cr.width, rectH: cr.height,
+        rectLeft: cr.left, rectTop: cr.top,
+        moved: false,
         before: state.autoSync ? snapshotActive() : null
       };
       stage.setPointerCapture(e.pointerId);
@@ -10605,9 +10684,53 @@ function initStageInteractions() {
     }
     var c = item.settings.crop;
     var start = drag.crop;
-    if (drag.mode === 'move') {
+    /* A press that never really moves changes nothing — in
+       particular it must not convert Original to a pending
+       Freeform draft. */
+    if (!drag.moved && Math.hypot(dx, dy) < 3) return;
+    drag.moved = true;
+    if (drag.mode === 'draw') {
+      /* Drag a new freeform frame out from the press point. */
+      c.aspect = 'free';
+      var curX = clamp((e.clientX - drag.rectLeft) / drag.rectW, 0, 1);
+      var curY = clamp((e.clientY - drag.rectTop) / drag.rectH, 0, 1);
+      var left = Math.min(drag.anchorX, curX);
+      var right = Math.max(drag.anchorX, curX);
+      var top = Math.min(drag.anchorY, curY);
+      var bottom = Math.max(drag.anchorY, curY);
+      if (right - left < 0.02) {
+        right = Math.min(1, left + 0.02); left = right - 0.02;
+      }
+      if (bottom - top < 0.02) {
+        bottom = Math.min(1, top + 0.02); top = bottom - 0.02;
+      }
+      c.x = left; c.y = top; c.w = right - left; c.h = bottom - top;
+    } else if (drag.mode === 'move') {
       c.x = clamp(start.x + dx / drag.rectW, 0, 1 - start.w);
       c.y = clamp(start.y + dy / drag.rectH, 0, 1 - start.h);
+    } else if (drag.mode === 'resize' &&
+               (start.aspect === 'free' || start.aspect === 'original')) {
+      /* Freeform corner/edge: each grabbed side follows the
+         pointer on its own axis, the opposite side stays put,
+         and nothing holds a ratio. Dragging a corner of the
+         Original full frame turns it into a Freeform draft. */
+      c.aspect = 'free';
+      var minSide = 0.02;
+      var l = start.x, r = start.x + start.w;
+      var t = start.y, b = start.y + start.h;
+      if (drag.corner.indexOf('w') >= 0) {
+        l = clamp(start.x + dx / drag.rectW, 0, r - minSide);
+      }
+      if (drag.corner.indexOf('e') >= 0) {
+        r = clamp(start.x + start.w + dx / drag.rectW, l + minSide, 1);
+      }
+      if (drag.corner.indexOf('n') >= 0) {
+        t = clamp(start.y + dy / drag.rectH, 0, b - minSide);
+      }
+      if (drag.corner.indexOf('s') >= 0) {
+        b = clamp(start.y + start.h + dy / drag.rectH, t + minSide, 1);
+      }
+      c.x = l; c.y = t; c.w = r - l; c.h = b - t;
     } else if (drag.mode === 'resize') {
       var ratio = cropAspectRatio(c);
       var rd = rotatedDims(item, item.width, item.height);
@@ -10646,10 +10769,11 @@ function initStageInteractions() {
       state.comparing = false;
       schedulePreview();
     }
-    if (drag && (drag.mode === 'move' || drag.mode === 'resize')) {
-      if (drag.before) propagateAutoSync(drag.before);
+    if (drag && (drag.mode === 'move' || drag.mode === 'resize' ||
+                 drag.mode === 'draw')) {
+      if (drag.moved && drag.before) propagateAutoSync(drag.before);
       refreshCropUI();
-      markEdited();
+      if (drag.moved) markEdited();
     }
     if (drag && (drag.mode === 'watermark' ||
                  drag.mode === 'watermark-resize' ||
@@ -14485,6 +14609,7 @@ var DICT = {
 'Aspect ratio':['長寬比','长宽比','화면 비율','アスペクト比'],
 'Aspect Ratio:':['長寬比：','长宽比：','화면 비율:','アスペクト比：'],
 'Custom ratio':['自訂比例','自定义比例','사용자 비율','カスタム比率'],
+'Freeform':['自由裁切','自由裁剪','자유 크롭','自由トリミング'],
 'Custom aspect width':['自訂比例寬度','自定义比例宽度','사용자 비율 너비','カスタム比率の幅'],
 'Custom aspect height':['自訂比例高度','自定义比例高度','사용자 비율 높이','カスタム比率の高さ'],
 'Use custom ratio':['使用自訂比例','使用自定义比例','사용자 비율 사용','カスタム比率を使う'],
@@ -14943,7 +15068,7 @@ var DICT = {
 'no crop':['未裁切','未裁剪','크롭 없음','トリミングなし'],
 'draft not applied':['草稿未套用','草稿未应用','초안 미적용','下書き未適用'],
 'No crop applied — start with Crop & rotate':['未套用裁切 — 從「裁切與旋轉」開始','未应用裁剪 — 从“裁剪与旋转”开始','적용된 크롭 없음 — 「크롭 및 회전」부터 시작','トリミング未適用 — 「トリミングと回転」から開始'],
-'No crop applied. Pick an orientation and ratio, drag the frame, then tap Apply crop — or open any section below to edit the full frame.':['未套用裁切。選方向與比例，拖曳框線，再點「套用裁切」— 或開啟下方任一區塊編輯完整畫面。','未应用裁剪。选方向与比例，拖动框线，再点“应用裁剪” — 或打开下方任一区块编辑完整画面。','적용된 크롭이 없습니다. 방향과 비율을 고르고 프레임을 드래그한 뒤 「크롭 적용」을 누르거나, 아래 섹션을 열어 전체 프레임을 편집하세요.','トリミング未適用です。向きと比率を選び、フレームをドラッグして「トリミングを適用」をタップ — または下のセクションを開いて全体を編集してください。'],
+'No crop applied. Pick an orientation and ratio — or Freeform to drag any frame on the photo — then tap Apply crop, or open any section below to edit the full frame.':['未套用裁切。選方向與比例 — 或選「自由裁切」在照片上拖出任意框線 — 再點「套用裁切」，或開啟下方任一區塊編輯完整畫面。','未应用裁剪。选方向与比例 — 或选“自由裁剪”在照片上拖出任意框线 — 再点“应用裁剪”，或打开下方任一区块编辑完整画面。','적용된 크롭이 없습니다. 방향과 비율을 고르거나 「자유 크롭」으로 사진 위에 원하는 프레임을 드래그한 뒤 「크롭 적용」을 누르세요. 아래 섹션을 열어 전체 프레임을 편집할 수도 있습니다.','トリミング未適用です。向きと比率を選ぶか、「自由トリミング」で写真上に好きな枠をドラッグして「トリミングを適用」をタップ — または下のセクションを開いて全体を編集してください。'],
 '· no preset':['· 無預設','· 无预设','· 프리셋 없음','· プリセットなし'],
 '· off':['· 關','· 关','· 끔','· オフ'],
 'exposure · WB · HSL · filters':['曝光 · 白平衡 · HSL · 濾鏡','曝光 · 白平衡 · HSL · 滤镜','노출 · 화이트 밸런스 · HSL · 필터','露出 · ホワイトバランス · HSL · フィルター'],
@@ -15138,7 +15263,7 @@ var DICT = {
 'JPEG and RAW are supported (DNG, ARW, CR2/CR3, NEF, RAF, ORF, RW2, RWL, PEF), decoded locally in your browser.':['支援 JPEG 與 RAW（DNG、ARW、CR2/CR3、NEF、RAF、ORF、RW2），都在瀏覽器本機解碼。','支持 JPEG 与 RAW（DNG、ARW、CR2/CR3、NEF、RAF、ORF、RW2），都在浏览器本机解码。','JPEG와 RAW(DNG, ARW, CR2/CR3, NEF, RAF, ORF, RW2, RWL, PEF)를 지원하며 브라우저에서 로컬로 디코딩합니다.','JPEGとRAW（DNG、ARW、CR2/CR3、NEF、RAF、ORF、RW2）に対応し、ブラウザ内でローカルにデコードします。'],
 'On desktop you can also drag & drop or paste photos. A sample photo is already loaded so you can try everything first.':['桌面版也可以拖放或貼上照片。已載入一張範例照片，可以先全部試一遍。','桌面端也可以拖放或粘贴照片。已载入一张示例照片，可以先全部试一遍。','데스크톱에서는 사진을 드래그 앤 드롭하거나 붙여넣을 수도 있습니다. 샘플 사진이 로드되어 있어 먼저 전부 써볼 수 있습니다.','デスクトップでは写真のドラッグ＆ドロップや貼り付けもできます。サンプル写真が読み込み済みなので、まず全部試せます。'],
 'Batch-select photos in the filmstrip — presets and batch edits apply to every selected photo.':['在照片列批次選取照片 — 預設與批次編輯會套用到每一張已選取照片。','在照片条批量选择照片 — 预设与批量编辑会应用到每一张已选择照片。','필름스트립에서 사진을 일괄 선택하세요 — 프리셋과 일괄 편집이 선택한 사진 전체에 적용됩니다.','フィルムストリップで写真を一括選択してください — プリセットと一括編集が選択したすべての写真に適用されます。'],
-'Orientation auto-detects: portrait photos start Vertical, landscape start Horizontal. Drag the frame or a corner, then tap Apply crop — or use Crop all to work through every uncropped photo.':['方向會自動偵測：直式照片預設直式裁切，橫式預設橫式。拖曳框線或角落，再點「套用裁切」— 或用「全部裁切」依序處理每張未裁切照片。','方向会自动检测：竖式照片默认竖式裁剪，横式默认横式。拖动框线或角落，再点“应用裁剪” — 或用“全部裁剪”依次处理每张未裁剪照片。','방향은 자동 감지됩니다: 세로 사진은 세로, 가로 사진은 가로로 시작합니다. 프레임이나 모서리를 드래그한 뒤 「크롭 적용」을 누르거나, 「전부 크롭」으로 크롭 안 된 사진을 순서대로 처리하세요.','向きは自動検出されます：縦写真は縦、横写真は横で始まります。枠や角をドラッグして「トリミングを適用」をタップするか、「すべてトリミング」で未トリミング写真を順に処理してください。'],
+'Orientation auto-detects: portrait photos start Vertical, landscape start Horizontal. Drag the frame or a corner, then tap Apply crop — or pick Freeform and drag on the photo to draw any frame, edges and corners included. Crop all works through every uncropped photo.':['方向會自動偵測：直式照片預設直式裁切，橫式預設橫式。拖曳框線或角落，再點「套用裁切」— 或選「自由裁切」，在照片上拖出任意框線，邊與角都能拖。「全部裁切」可依序處理每張未裁切照片。','方向会自动检测：竖式照片默认竖式裁剪，横式默认横式。拖动框线或角落，再点“应用裁剪” — 或选“自由裁剪”，在照片上拖出任意框线，边与角都能拖。“全部裁剪”可依次处理每张未裁剪照片。','방향은 자동 감지됩니다: 세로 사진은 세로, 가로 사진은 가로로 시작합니다. 프레임이나 모서리를 드래그한 뒤 「크롭 적용」을 누르거나, 「자유 크롭」을 골라 사진 위에 원하는 프레임을 드래그하세요. 변과 모서리 모두 조절할 수 있습니다. 「전부 크롭」으로 크롭 안 된 사진을 순서대로 처리할 수 있습니다.','向きは自動検出されます：縦写真は縦、横写真は横で始まります。枠や角をドラッグして「トリミングを適用」をタップするか、「自由トリミング」を選んで写真上に好きな枠をドラッグしてください。辺も角も調整できます。「すべてトリミング」で未トリミング写真を順に処理できます。'],
 'Tap the One-tap preset that matches the stage-light color on the face, then set Preset strength.':['點選符合臉上舞台燈光顏色的「一鍵預設」，再調整「預設強度」。','点选符合脸上舞台灯光颜色的“一键预设”，再调整“预设强度”。','얼굴의 무대 조명 색에 맞는 「원터치 프리셋」을 누른 뒤 「프리셋 강도」를 조절하세요.','顔のステージライトの色に合う「ワンタッププリセット」をタップし、「プリセット強度」を調整してください。'],
 'Start with stackable filters, then fine-tune brightness, contrast, exposure, white balance and HSL. The camera profile auto-detects your model — pick another profile any time to override it.':['先用可疊加的濾鏡，再微調亮度、對比、曝光、白平衡與 HSL。相機設定檔會自動偵測你的型號 — 隨時可選其他設定檔覆寫。','先用可叠加的滤镜，再微调亮度、对比、曝光、白平衡与 HSL。相机配置文件会自动检测你的型号 — 随时可选其他配置文件覆盖。','쌓을 수 있는 필터부터 시작해 밝기, 대비, 노출, 화이트 밸런스, HSL을 미세 조정하세요. 카메라 프로파일이 모델을 자동 감지하며, 언제든 다른 프로파일을 골라 덮어쓸 수 있습니다.','重ねられるフィルターから始めて、明るさ、コントラスト、露出、ホワイトバランス、HSLを微調整できます。カメラプロファイルがモデルを自動検出し、いつでも別のプロファイルで上書きできます。'],
 'Start with Auto denoise: it reads your camera profile and ISO and measures the grain. High-ISO imports offer one-tap Auto for the batch.':['先用「自動」降噪：它讀取相機設定檔與 ISO 並測量噪點。高 ISO 匯入時會提供一鍵把自動降噪套用到整批。','先用“自动”降噪：它读取相机配置文件与 ISO 并测量噪点。高 ISO 导入时会提供一键把自动降噪应用到整批。','「자동」 노이즈 제거부터 시작하세요: 카메라 프로파일과 ISO를 읽고 노이즈를 측정합니다. 고ISO 사진을 가져오면 일괄 전체에 자동을 한 번에 적용할 수 있습니다.','まずは「自動」ノイズ除去から：カメラプロファイルとISOを読み、ノイズを測ります。高ISOの読み込み時は、一括全体への自動適用をワンタップで提案します。'],
@@ -15296,6 +15421,8 @@ var PATTERNS = [
 [/^Draft frame: (.+)$/,['草稿框：$1','草稿框：$1','초안 프레임: $1','下書き枠：$1'],[1]],
 [/^Applied frame: (.+)$/,['已套用框：$1','已应用框：$1','적용된 프레임: $1','適用済み枠：$1'],[1]],
 [/^· ≈ (\d+×\d+) px of (\d+×\d+)(?: · applied: (?:full frame|(.+) (\d+×\d+) px))? · drag the frame to reframe, drag a corner to resize\.$/,['· 約 $1 px／$2 · 拖曳框線重新構圖，拖角落調整大小。','· 约 $1 px／$2 · 拖动框线重新构图，拖角落调整大小。','· 약 $1px / $2 · 프레임을 드래그해 구도 변경, 모서리를 드래그해 크기 조절.','· 約$1px／$2 · フレームをドラッグして構図変更、角をドラッグしてサイズ変更。']],
+[/^· ≈ (\d+×\d+) px of (\d+×\d+)(?: · applied: (?:full frame|(.+) (\d+×\d+) px))? · drag inside to move, drag a corner or edge to resize freely, or drag outside the frame to draw a new one\.$/,['· 約 $1 px／$2 · 拖曳框內移動，拖角落或邊自由調整大小，或在框外拖曳畫出新框。','· 约 $1 px／$2 · 拖动框内移动，拖角落或边自由调整大小，或在框外拖动画出新框。','· 약 $1px / $2 · 프레임 안을 드래그해 이동, 모서리나 변을 드래그해 자유롭게 크기 조절, 프레임 밖을 드래그해 새 프레임 그리기.','· 約$1px／$2 · 枠内をドラッグして移動、角や辺をドラッグして自由にサイズ変更、枠外をドラッグして新しい枠を描画。']],
+[/^· ≈ (\d+×\d+) px of (\d+×\d+)(?: · applied: (?:full frame|(.+) (\d+×\d+) px))? · drag on the photo to draw a freeform frame, or pick a ratio above\.$/,['· 約 $1 px／$2 · 在照片上拖曳畫出自由裁切框，或在上方選比例。','· 约 $1 px／$2 · 在照片上拖动画出自由裁剪框，或在上方选比例。','· 약 $1px / $2 · 사진 위를 드래그해 자유 크롭 프레임을 그리거나 위에서 비율을 고르세요.','· 約$1px／$2 · 写真上をドラッグして自由トリミングの枠を描くか、上の比率を選んでください。']],
 [/^· (\d+×\d+) px of (\d+×\d+) · clean \+ watermarked renders use this size\.$/,['· $1 px／$2 · 無浮水印＋浮水印渲染使用此尺寸。','· $1 px／$2 · 无水印＋水印渲染使用此尺寸。','· $1px / $2 · 클린+워터마크 렌더링이 이 크기를 사용합니다.','· $1px／$2 · クリーン＋ウォーターマークのレンダリングはこのサイズを使います。']],
 [/^· (\d+×\d+) px · (vertical|horizontal) ratios: (.+)\.$/,['· $1 px · $2比例：$3。','· $1 px · $2比例：$3。','· $1px · $2 비율: $3.','· $1px · $2比率：$3。'],[2]],
 [/^([0-9.]+:[0-9.]+) custom(?: (vertical|horizontal))?$/,['$1 自訂 $2','$1 自定义 $2','$1 사용자 지정 $2','$1 カスタム $2'],[2]],
@@ -15527,6 +15654,10 @@ var FRAG = [
 [/ · (\d+) of (\d+)(?= ·|$)/g,[' · $2 張中的第 $1 張',' · $2 张中的第 $1 张',' · $2장 중 $1번째',' · $2枚中$1枚目']],
 [/ · Copy (\d+)/g,[' · 副本 $1',' · 副本 $1',' · 복사본 $1',' · コピー $1']],
 [/ · Original(?= ·|$|，|。|、|에서|から|을|를|에|を|の|は|が|\s)/g,[' · 原始',' · 原始',' · 원본',' · オリジナル']],
+[/^Freeform(?= ·)/g,['自由裁切','自由裁剪','자유 크롭','自由トリミング']],
+[/ · crop applied Freeform/g,[' · 已套用自由裁切',' · 已应用自由裁剪',' · 자유 크롭 적용됨',' · 自由トリミング適用済み']],
+[/ · crop Freeform (\d+×\d+)/g,[' · 自由裁切 $1',' · 自由裁剪 $1',' · 자유 크롭 $1',' · 自由トリミング $1']],
+[/ · Freeform(?= ·|$)/g,[' · 自由裁切',' · 自由裁剪',' · 자유 크롭',' · 自由トリミング']],
 [/ — embedded JPEG preview \(full RAW decode unavailable\)/g,[' — 內嵌 JPEG 預覽（完整 RAW 解碼不可用）',' — 内嵌 JPEG 预览（完整 RAW 解码不可用）',' — 내장 JPEG 미리보기(전체 RAW 디코딩 불가)',' — 内蔵JPEGプレビュー（フルRAWデコード不可）']],
 [/ · sharpness (\d+)/g,[' · 銳利度 $1',' · 锐利度 $1',' · 선명도 $1',' · シャープネス $1']],
 [/ · vertical(?= ·|$)/g,[' · 直式',' · 竖式',' · 세로',' · 縦']],

@@ -138,3 +138,7 @@ Build/time, environment, test batches used, checklist results by section, failur
 
 ## Regression: example assets (2026-12-27)
 - Example sample is SooMin `sample-5Y1A0376.jpg` (2400×1600) + squirrel 요치♡ example watermark visible/draggable on sample; imported photos still start with no watermark.
+
+## Regression: freeform crop (2026-12-27)
+- Aspect Ratio includes Freeform: drag on photo to draw arbitrary crop rect (no ratio lock), move rect by dragging inside, resize via edge and corner handles independently, dimensions readout updates, Apply crop uses exact freeform dimensions in preview/Review/export (single + ZIP), Reset/Discard restores, switching to a fixed ratio re-locks. Freeform drag must not trigger Hold to compare or watermark drag. Test every release.
+- Freeform export matrix (Yo-Che, 2026-12-27): draw several different freeform crops (wide, tall, square-ish, small/off-center), render/export EACH (single JPEG and ZIP), and verify exported pixel dimensions exactly match the applied crop dimensions readout. Any mismatch = blocker.
